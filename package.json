@@ -1,0 +1,22 @@
+{
+  "name": "linkedin-auto-apply",
+  "version": "1.0.0",
+  "description": "LinkedIn Job Auto-Applier with Claude AI tailored CVs",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "login": "node src/auth/login.js",
+    "apply-now": "node src/index.js --now"
+  },
+  "dependencies": {
+    "puppeteer": "^21.5.2",
+    "puppeteer-extra": "^3.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "better-sqlite3": "^9.4.3",
+    "nodemailer": "^6.9.8",
+    "node-cron": "^3.0.3",
+    "dotenv": "^16.4.1",
+    "axios": "^1.6.7",
+    "chalk": "^4.1.2"
+  }
+}
