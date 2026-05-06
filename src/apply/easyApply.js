@@ -1,21 +1,33 @@
-// =====================================================
-//  LinkedIn Easy Apply — Puppeteer se form fill karo
-// =====================================================
-
-require("dotenv").config();
-const puppeteerExtra = require("puppeteer-extra");
-const StealthPlugin   = require("puppeteer-extra-plugin-stealth");
-const fs = require("fs");
 const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, "../../.env") });
+
+const puppeteerExtra = require("puppeteer-extra");
+const StealthPlugin = require("puppeteer-extra-plugin-stealth");
+const fs = require("fs");
+const os = require("os");
 const logger = require("../utils/logger");
-const USER_PROFILE = require("../config/userProfile");
 
 puppeteerExtra.use(StealthPlugin());
 
 const COOKIES_PATH = path.join(__dirname, "../../output/linkedin-cookies.json");
 const delay = (ms) => new Promise(r => setTimeout(r, ms + Math.random() * 500));
 
-// ---- Safe type function ----
+function getChromePath() {
+  const user = os.userInfo().username;
+  const paths = [
+    `C:\\Users\\${user}\\.cache\\puppeteer\\chrome\\win64-121.0.6167.85\\chrome-win64\\chrome.exe`,
+    `C:\\Users\\${user}\\.cache\\puppeteer\\chrome\\win64-120.0.6099.109\\chrome-win64\\chrome.exe`,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    `C:\\Users\\${user}\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe`,
+    "/usr/bin/chromium-browser",
+    "/usr/bin/chromium",
+    "/usr/bin/google-chrome",
+  ];
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  for (const p of paths) { if (fs.existsSync(p)) return p; }
+  return null;
+}
+
 async function safeType(page, selector, text) {
   try {
     await page.waitForSelector(selector, { timeout: 3000 });
@@ -24,137 +36,86 @@ async function safeType(page, selector, text) {
     await page.keyboard.press("a");
     await page.keyboard.up("Control");
     await page.type(selector, text, { delay: 60 });
-  } catch { /* Field nahi mila — skip */ }
+  } catch { }
 }
 
-// ---- Fill common Easy Apply form fields ----
 async function fillFormFields(page) {
-  // Phone number
-  await safeType(page, 'input[id*="phone"], input[name*="phone"]', USER_PROFILE.phone);
+  await safeType(page, 'input[id*="phone"], input[name*="phone"]', "+92-333-2059674");
+  await safeType(page, 'input[id*="email"], input[name*="email"]', "zeeshanfarooq637@gmail.com");
+  await safeType(page, 'input[id*="city"], input[id*="location"]', "Karachi, Pakistan");
 
-  // Email
-  await safeType(page, 'input[id*="email"], input[name*="email"]', USER_PROFILE.email);
-
-  // City / Location
-  await safeType(page, 'input[id*="city"], input[id*="location"]', USER_PROFILE.location);
-
-  // Years of experience (agar field aye)
   const expInputs = await page.$$('input[id*="experience"], input[id*="years"]');
-  for (const input of expInputs) {
-    await input.click();
-    await input.type("3", { delay: 60 });
-  }
+  for (const inp of expInputs) { await inp.click(); await inp.type("4", { delay: 60 }); }
 
-  // Yes/No radio buttons — hamesha "Yes" select karo
-  const radioYes = await page.$$('input[type="radio"][value="Yes"], input[type="radio"][id*="yes"]');
-  for (const radio of radioYes) {
-    await radio.click().catch(() => {});
-  }
+  const radios = await page.$$('input[type="radio"][value="Yes"], input[type="radio"][id*="yes"]');
+  for (const r of radios) { await r.click().catch(() => { }); }
 
-  // Dropdowns — pehla valid option select karo
   const selects = await page.$$("select");
-  for (const select of selects) {
-    await page.evaluate((el) => {
+  for (const sel of selects) {
+    await page.evaluate(el => {
       if (el.options.length > 1) el.selectedIndex = 1;
       el.dispatchEvent(new Event("change", { bubbles: true }));
-    }, select);
+    }, sel);
   }
 
-  // Text areas (cover letter fields)
-  const textareas = await page.$$("textarea");
-  for (const textarea of textareas) {
-    const val = await page.evaluate(el => el.value, textarea);
+  const tas = await page.$$("textarea");
+  for (const ta of tas) {
+    const val = await page.evaluate(el => el.value, ta);
     if (!val.trim()) {
-      await textarea.click();
-      await textarea.type(
-        `I am applying for this ${USER_PROFILE.experience[0].title} role. With ${USER_PROFILE.experience.length > 0 ? "3+" : "2+"} years of experience in ${Object.values(USER_PROFILE.skills).flat().slice(0, 5).join(", ")}, I am confident in my ability to contribute to your team.`,
-        { delay: 30 }
-      );
+      await ta.click();
+      await ta.type("Senior Software Engineer with 4+ years of experience in Flutter, React Native, React.js, Next.js, and TypeScript. Specialized in Fintech and Banking applications with expertise in NADRA KYC, Clean Architecture, and high-security API integrations.", { delay: 30 });
     }
   }
 }
 
-// ---- Handle multi-step Easy Apply modal ----
-async function handleEasyApplyModal(page, cvPath) {
-  let maxSteps = 8;
-  let step = 0;
-
-  while (step < maxSteps) {
-    step++;
+async function handleModal(page, cvPath) {
+  for (let step = 0; step < 8; step++) {
     await delay(1500);
 
-    // Upload CV agar file input aye
     const fileInputs = await page.$$('input[type="file"]');
-    for (const fileInput of fileInputs) {
-      const accept = await page.evaluate(el => el.accept, fileInput);
-      if (accept?.includes("pdf") || accept === "" || accept?.includes("*")) {
-        logger.info(`  📎 CV upload ho raha hai (step ${step})...`);
-        await fileInput.uploadFile(cvPath);
-        await delay(2000);
-        break;
-      }
+    for (const fi of fileInputs) {
+      logger.info(`  📎 CV upload (step ${step + 1})...`);
+      await fi.uploadFile(cvPath);
+      await delay(2000);
+      break;
     }
 
-    // Form fields fill karo
     await fillFormFields(page);
     await delay(1000);
 
-    // Next/Submit button dhundo
-    const buttons = await page.$$('button[aria-label*="Next"], button[aria-label*="Submit"], button[aria-label*="Review"], button[data-easy-apply-next-button]');
+    const btns = await page.$$('button[aria-label*="Submit"], button[aria-label*="Next"], button[aria-label*="Review"]');
 
     let submitted = false;
-    for (const btn of buttons) {
-      const label = await page.evaluate(el => el.getAttribute("aria-label") || el.innerText, btn);
-      if (label?.toLowerCase().includes("submit")) {
-        logger.info(`  ✅ Submitting application (step ${step})...`);
-        await btn.click();
-        await delay(2000);
-        submitted = true;
-        break;
-      }
+    for (const btn of btns) {
+      const lbl = await page.evaluate(el => (el.getAttribute("aria-label") || el.innerText || "").toLowerCase(), btn);
+      if (lbl.includes("submit")) { await btn.click(); await delay(2000); submitted = true; break; }
     }
-
     if (submitted) return true;
 
-    // "Next" click karo
-    let nextClicked = false;
-    for (const btn of buttons) {
-      const label = await page.evaluate(el => el.getAttribute("aria-label") || el.innerText, btn);
-      if (label?.toLowerCase().includes("next") || label?.toLowerCase().includes("review") || label?.toLowerCase().includes("continue")) {
-        await btn.click();
-        nextClicked = true;
-        await delay(1500);
-        break;
+    let clicked = false;
+    for (const btn of btns) {
+      const lbl = await page.evaluate(el => (el.getAttribute("aria-label") || el.innerText || "").toLowerCase(), btn);
+      if (lbl.includes("next") || lbl.includes("review") || lbl.includes("continue")) {
+        await btn.click(); clicked = true; await delay(1500); break;
       }
     }
 
-    // Agar koi button nahi mila aur dialog close hua to done
-    const modalExists = await page.$(".jobs-easy-apply-modal, .artdeco-modal");
-    if (!modalExists) {
-      logger.info(`  ✅ Application submitted (modal closed)`);
-      return true;
-    }
-
-    if (!nextClicked && !submitted) {
-      logger.warn(`  ⚠ Step ${step}: No actionable button found`);
-      break;
-    }
+    const modal = await page.$(".jobs-easy-apply-modal, .artdeco-modal");
+    if (!modal) return true;
+    if (!clicked) break;
   }
-
   return false;
 }
 
-// ---- Main Easy Apply Function ----
 async function applyViaEasyApply(job, cvPath) {
-  if (!job.easyApply) {
-    logger.warn(`  ⏭ Easy Apply nahi hai: ${job.title}`);
-    return false;
-  }
+  if (!job.easyApply) { logger.warn(`  ⏭ Easy Apply nahi: ${job.title}`); return false; }
 
+  const cp = getChromePath();
   const browser = await puppeteerExtra.launch({
     headless: process.env.RUN_HEADLESS !== "false",
-    args: ["--no-sandbox", "--disable-setuid-sandbox", "--window-size=1280,800"],
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--window-size=1280,800"],
     defaultViewport: { width: 1280, height: 800 },
+    ...(cp ? { executablePath: cp } : {}),
   });
 
   const page = await browser.newPage();
@@ -162,33 +123,27 @@ async function applyViaEasyApply(job, cvPath) {
 
   try {
     // Cookies load karo
-    const cookies = JSON.parse(fs.readFileSync(COOKIES_PATH, "utf-8"));
-    await page.setCookie(...cookies);
+    if (process.env.LINKEDIN_COOKIES) {
+      await page.setCookie(...JSON.parse(process.env.LINKEDIN_COOKIES));
+    } else {
+      const cookies = JSON.parse(fs.readFileSync(COOKIES_PATH, "utf-8"));
+      await page.setCookie(...cookies);
+    }
 
-    // Job page pe jao
     await page.goto(job.applyUrl, { waitUntil: "networkidle2", timeout: 20000 });
     await delay(2000);
 
-    // Easy Apply button click karo
-    const easyApplyBtn = await page.$('.jobs-apply-button--top-card button, button[aria-label*="Easy Apply"]');
-    if (!easyApplyBtn) {
-      logger.warn(`  ⚠ Easy Apply button nahi mila: ${job.title}`);
-      await browser.close();
-      return false;
-    }
+    const btn = await page.$('.jobs-apply-button--top-card button, button[aria-label*="Easy Apply"]');
+    if (!btn) { logger.warn(`  ⚠ Easy Apply button nahi mila`); await browser.close(); return false; }
 
-    await easyApplyBtn.click();
-    logger.info(`  🖱 Easy Apply clicked: ${job.title} @ ${job.company}`);
+    await btn.click();
+    logger.info(`  🖱 Easy Apply: ${job.title} @ ${job.company}`);
     await delay(2000);
 
-    // Modal handle karo
-    const success = await handleEasyApplyModal(page, cvPath);
+    const ok = await handleModal(page, cvPath);
     await browser.close();
-
-    if (success) {
-      logger.success(`  ✅ Easy Apply done: ${job.title} @ ${job.company}`);
-    }
-    return success;
+    if (ok) logger.success(`  ✅ Easy Apply done: ${job.title} @ ${job.company}`);
+    return ok;
 
   } catch (err) {
     await browser.close();
