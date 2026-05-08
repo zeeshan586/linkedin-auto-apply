@@ -16,7 +16,7 @@ const delay = (ms) => new Promise(r => setTimeout(r, ms + Math.random() * 1000))
 async function isJobRelevant(job) {
   try {
     const GEMINI_KEY = process.env.ANTHROPIC_API_KEY;
-    if (!GEMINI_KEY || typeof fetch !== 'function') return true;
+    if (!GEMINI_KEY) return true;
 
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`,
@@ -28,16 +28,17 @@ async function isJobRelevant(job) {
             parts: [{
               text: `You are a job relevance checker.
 
-CANDIDATE SKILLS: Flutter, Dart, React Native, React.js, Next.js, TypeScript, JavaScript, Node.js, Full Stack Web, Mobile Development, Fintech
+CANDIDATE SKILLS: Flutter, Dart, React Native, React.js, Next.js, TypeScript, JavaScript, Node.js, Firebase, Firestore, iOS, SwiftUI, Full Stack Web, Mobile Development, Fintech, AI Tools, LLM Integration, Chatbot Development
 
 JOB TITLE: "${job.title}"
 JOB COMPANY: "${job.company}"
 JOB DESCRIPTION (first 500 chars): "${(job.description || "").slice(0, 500)}"
 
 Question: Is this job relevant for this candidate?
-Rules:
-- YES if: Flutter, React, React Native, Node.js, Next.js, TypeScript, JavaScript, Full Stack, Frontend, Mobile Developer, Fintech Developer, Web Developer, MERN, Software Engineer (web/mobile focused)
-- NO if: QA, DevOps, Blockchain, Python, Django, Data Science, ML, AI Engineer, Prompt Engineer, SEO, HR, Sales, Marketing, Intern, Embedded, iOS native, Android native, UI/UX Designer, Manager, Admin
+
+- YES if job requires any of: Flutter, Dart, React, React Native, Next.js, Node.js, TypeScript, JavaScript, Full Stack, Frontend, MERN, Mobile Developer, Web Developer, Fintech Developer, Software Engineer (web/mobile), Firebase, Firestore, iOS, Swift, SwiftUI, AI Tools, LLM, Chatbot Developer, App Developer, Cross-platform Developer
+
+- NO if job is mainly about: QA, Quality Assurance, DevOps, Blockchain, Solidity, Python only, Django, Ruby, PHP, Java Backend, Data Science, Data Analyst, ML Engineer, Prompt Engineer, SEO, HR, Sales, Marketing, Intern, Internship, Embedded Systems, UI/UX Designer only, Manager, Admin, Scrum Master, DevRel, Bioinformatics, Game Developer, Network Engineer, System Admin, Cloud Engineer, Cyber Security
 
 Reply with ONLY one word: YES or NO`
             }]
@@ -49,9 +50,11 @@ Reply with ONLY one word: YES or NO`
 
     const data = await res.json();
     const answer = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim()?.toUpperCase();
+    logger.info(`  🤖 AI result: ${answer} — ${job.title}`);
     return answer === "YES";
+
   } catch (err) {
-    logger.warn(`AI relevance check failed, defaulting to allow. ${err.message}`);
+    logger.warn(`AI check failed — default allow: ${err.message}`);
     return true;
   }
 }
@@ -108,14 +111,17 @@ async function loadCookies(page) {
 function buildSearchUrl(keyword) {
   const params = new URLSearchParams({
     keywords: keyword,
-    location: process.env.JOB_LOCATION || "Pakistan",
+    // location: process.env.JOB_LOCATION || "Pakistan",
     f_TPR: "r86400",
-    f_LF: "f_AL",       // ← Sirf Easy Apply jobs
+    // f_LF: "f_AL",       // ← Sirf Easy Apply jobs
     start: "0",
     sortBy: "DD",
     f_JT: "F,P,C",   // Full-time, Part-time, Contract (internship nahi)
     f_WT: "1,2,3",
   });
+  if (process.env.JOB_LOCATION) {
+    params.append("location", process.env.JOB_LOCATION);
+  }
   return `https://www.linkedin.com/jobs/search/?${params.toString()}`;
 }
 
